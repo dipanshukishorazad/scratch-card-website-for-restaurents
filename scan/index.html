@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Scratch & Win</title>
+  <style>
+    body {
+      text-align: center;
+      font-family: Arial, sans-serif;
+      margin-top: 50px;
+    }
+    #container {
+      position: relative;
+      display: inline-block;
+    }
+    #offer {
+      width: 300px;
+      height: 150px;
+      background: #ffeaa7;
+      color: #2d3436;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 22px;
+      font-weight: bold;
+      position: absolute;
+      top: 0;
+      left: 0;
+      border-radius: 10px;
+      z-index: 1; /* behind canvas */
+    }
+    #scratchCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border-radius: 10px;
+      z-index: 2; /* always above the offer */
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h2>🎉 Scratch to Reveal Your Offer 🎉</h2>
+
+  <div id="container">
+    <div id="offer">Loading...</div>
+    <canvas id="scratchCanvas" width="300" height="150"></canvas>
+  </div>
+
+  <!-- Claim Offer Section -->
+  <div id="claimBox" style="margin-top:170px; display:none;">
+    <button onclick="showClaimForm()">✅ Claim Offer</button>
+
+    <div id="claimForm" style="display:none; margin-top:15px;">
+      <input type="text" id="custName" placeholder="Your Name" required><br><br>
+      <input type="text" id="custPhone" placeholder="Phone Number" required><br><br>
+      <button onclick="submitClaim()">Submit Claim</button>
+    </div>
+  </div>
+
+  <p id="claimMsg" style="color:green; font-weight:bold;"></p>
+
+  <script>
+    // ---------- Scratch Effect ----------
+    let canvas = document.getElementById("scratchCanvas");
+    let ctx = canvas.getContext("2d");
+    let isDrawing = false;
+
+    function drawLayer() {
+      ctx.globalCompositeOperation = "source-over"; 
+      ctx.clearRect(0, 0, canvas.width, canvas.height); // reset
+      ctx.fillStyle = "#C0C0C0";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "20px Arial";
+      ctx.fillStyle = "#000";
+      ctx.fillText("Scratch Here", 90, 80);
+    }
+    drawLayer();
+
+    function scratch(e) {
+      if (!isDrawing) return;
+      let rect = canvas.getBoundingClientRect();
+      let x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+      let y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(x, y, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    canvas.addEventListener("mousedown", () => isDrawing = true);
+    canvas.addEventListener("mouseup", () => isDrawing = false);
+    canvas.addEventListener("mousemove", scratch);
+    canvas.addEventListener("touchstart", () => isDrawing = true);
+    canvas.addEventListener("touchend", () => isDrawing = false);
+    canvas.addEventListener("touchmove", scratch);
+
+    // ---------- Device ID ----------
+    function getDeviceId() {
+      let deviceId = localStorage.getItem("device_id");
+      if (!deviceId) {
+        deviceId = "dev-" + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem("device_id", deviceId);
+      }
+      return deviceId;
+    }
+    let deviceId = getDeviceId();
+
+    // ---------- Fetch Offer ----------
+    function loadOffer() {
+      fetch("getoffer.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "device_id=" + encodeURIComponent(deviceId)
+      })
+      .then(res => res.json())
+      .then(data => {
+        document.getElementById("offer").textContent = data.offer;
+        document.getElementById("claimBox").style.display = "block";
+      })
+      .catch(error => {
+        console.error("Error fetching offer:", error);
+        document.getElementById("offer").textContent = "⚠️ Error loading offer";
+      });
+    }
+    loadOffer();
+
+    // ---------- Claim Offer ----------
+    function showClaimForm() {
+      document.getElementById("claimForm").style.display = "block";
+    }
+
+    function submitClaim() {
+      let name = document.getElementById("custName").value;
+      let phone = document.getElementById("custPhone").value;
+
+      if (!name || !phone) {
+        alert("Please enter your name and phone");
+        return;
+      }
+
+      fetch("claimOffer.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "device_id=" + encodeURIComponent(deviceId) +
+              "&name=" + encodeURIComponent(name) +
+              "&phone=" + encodeURIComponent(phone)
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === "success") {
+          document.getElementById("claimMsg").textContent = "🎉 Offer claimed! Scratch again for a new one.";
+          document.getElementById("claimBox").style.display = "none";
+
+          // Reset scratch overlay
+          drawLayer();
+
+          // Fetch new offer
+          loadOffer();
+
+          // Reset form
+          document.getElementById("claimForm").style.display = "none";
+          document.getElementById("custName").value = "";
+          document.getElementById("custPhone").value = "";
+        } else {
+          document.getElementById("claimMsg").textContent = data.message;
+        }
+      })
+      .catch(err => console.error("Error:", err));
+    }
+  </script>
+</body>
+</html>
